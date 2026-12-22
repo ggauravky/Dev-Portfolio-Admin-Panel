@@ -8,6 +8,9 @@ import { Button, Field, Icon, InlineAlert, SkipLink, heading } from "../../compo
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Shown only after the server asks for it (ADMIN_TOTP_SECRET is set).
+  const [code, setCode] = useState("");
+  const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -21,8 +24,11 @@ export default function Login() {
     submitting.current = true;
     setError("");
     setLoading(true);
-    try { await signIn(email.trim(), password); setPassword(""); }
-    catch (failure) { setError(failure.message); }
+    try { await signIn(email.trim(), password, code); setPassword(""); }
+    catch (failure) {
+      if (failure.code?.startsWith("CODE_")) { setNeedsCode(true); setCode(""); }
+      setError(failure.message);
+    }
     finally { submitting.current = false; setLoading(false); }
   }
 
@@ -51,6 +57,8 @@ export default function Login() {
               spellCheck={false} autoCapitalize="none" maxLength={256} value={password} onChange={(event) => setPassword(event.target.value)} required
               action={<Button variant="ghost" aria-controls="admin-password" onClick={() => setShowPassword((value) => !value)}>
                 {showPassword ? "Hide password" : "Show password"}</Button>} />
+            {needsCode && <Field label="Authentication code" id="admin-code" name="code" inputMode="numeric" autoComplete="one-time-code"
+              pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} required autoFocus />}
             <Button type="submit" variant="primary" className="w-full" loading={loading}>
               {loading ? "Signing in…" : <>Access Admin Panel <Icon name="arrow" /></>}
             </Button>

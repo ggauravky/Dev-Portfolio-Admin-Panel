@@ -1,6 +1,7 @@
 const { mongo: { MongoClient } } = require("mongoose");
 const { isIP } = require("node:net");
 const { validHash, validPassword } = require("../auth/password");
+const { decodeSecret } = require("../auth/totp");
 
 function fail(key) {
   throw new Error("Invalid or missing configuration: " + key);
@@ -71,6 +72,9 @@ function readConfig(env = process.env) {
   if (!passwordHash && mode === "production" && password.length < 12) fail("ADMIN_PASSWORD must be at least 12 characters");
   const sessionSecret = env.ADMIN_SESSION_SECRET || env.JWT_SECRET;
   if (typeof sessionSecret !== "string" || sessionSecret.length < 32 || Buffer.byteLength(sessionSecret) > 512) fail("ADMIN_SESSION_SECRET or JWT_SECRET (at least 32 characters)");
+  // Optional second factor. Unset means password only; a malformed value must not silently mean that.
+  const totpKey = env.ADMIN_TOTP_SECRET ? decodeSecret(env.ADMIN_TOTP_SECRET) : null;
+  if (env.ADMIN_TOTP_SECRET && !totpKey) fail("ADMIN_TOTP_SECRET");
   const databases = readDatabaseConfig(env);
   if (mode === "production" && !/^[a-f0-9]{64}$/i.test(env.ADMIN_PROXY_SECRET || "")) fail("ADMIN_PROXY_SECRET");
 
@@ -83,6 +87,7 @@ function readConfig(env = process.env) {
     passwordHash,
     password,
     sessionSecret,
+    totpKey,
     proxySecret: env.ADMIN_PROXY_SECRET,
     maxHours: integer(env.ADMIN_SESSION_MAX_HOURS, 8, 1, 24, "ADMIN_SESSION_MAX_HOURS"),
   };

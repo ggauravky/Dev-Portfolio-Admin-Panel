@@ -9,6 +9,9 @@ import { formatPaise } from "../../../components/data/money";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getFinancialRows } from "../../../services/api";
+import { ExportButton } from "../../../components/data/ExportButton";
+import { newestSeen } from "../../../hooks/newRecords";
+import { useMarkSeen } from "../../../hooks/useNewRecords";
 
 const choices = (values, none = "All") => [["", none], ...values];
 const sortChoices = (columns) => columns.map(([value, name]) => [value,name]);
@@ -111,6 +114,8 @@ export default function Registry({ view }) {
   if (view === "bookings" && query.view === "paid") delete params.paymentStatus;
   const resource = useResource(getFinancialRows, queryString(params), { enabled, delay: query.search !== undefined ? 250 : 0 });
   const data = resource.data;
+  const narrowed = Object.entries(query).some(([key, value]) => value && value !== defaults[key] && !["page", "pageSize", "sortBy", "order"].includes(key));
+  useMarkSeen(["bookings", "transactions"].includes(view) ? view : null, newestSeen(data?.items, query, narrowed));
   const links = new Map((data?.links?.data || []).map((item) => [item.id, item]));
   const rows = data?.items.map((item) => view === "bookings" ? { ...item, relationship: item.link || links.get(item._id) } : item) || [];
   return <div className="space-y-4">
@@ -124,6 +129,7 @@ export default function Registry({ view }) {
         <Select name="Sort by" value={query.sortBy || "createdAt"} change={(sortBy) => update({ sortBy })} options={spec.sort} />
         <Select name="Direction" value={query.order || "desc"} change={(order) => update({ order })} options={[["desc","Descending"],["asc","Ascending"]]} />
         <Select name="Page size" value={query.pageSize} change={(pageSize) => update({ pageSize })} options={[5,10,25,50]} />
+        {["bookings", "transactions"].includes(view) && query.view !== "review" && <ExportButton kind={view} params={queryString(params)} disabled={!enabled} />}
       </FilterBar>
       <details className="mt-4" open={view === "bookings" || view === "reconciliation" || undefined}>
         <summary className="cursor-pointer text-sm font-medium text-paper">Filters</summary>

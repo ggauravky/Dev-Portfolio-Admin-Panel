@@ -2,12 +2,14 @@ const { createHmac, randomBytes, timingSafeEqual } = require("node:crypto");
 const { isIP } = require("node:net");
 const { HttpError, invalid } = require("../utils/http");
 const { hashPassword, validPassword, verifyPassword } = require("./password");
+const { matchStep } = require("./totp");
 
 // Stateless administrator sessions for a single owner.
 // A session is an HMAC-SHA256 signed, short-lived cookie: nothing is written to MongoDB.
 // Rotating ADMIN_SESSION_SECRET/JWT_SECRET or the administrator password invalidates every session.
-// Limits: logout clears the browser cookie but cannot revoke a copied token before it expires, and
-// the login rate limit is process-local (it resets on restart and is not shared between instances).
+// Limits: signed-out sessions, used one-time codes and the login rate limit are remembered by this
+// process only. A restart forgets them, so a copied cookie from a signed-out session can work again
+// until it expires, and a one-time code can be used again within about a minute.
 
 const authenticated = () => new HttpError(401, "UNAUTHENTICATED", "Authentication required");
 const forbidden = () => new HttpError(403, "CSRF_DENIED", "Request origin or verification is invalid");
@@ -66,11 +68,15 @@ function createAuthService(config, { now = Date.now, verify = verifyPassword, ha
   const signingKey = digest(config.sessionSecret, "portfolio-admin-session-v2");
   const sign = (purpose, value) => createHmac("sha256", signingKey).update(purpose + "\0" + value).digest("base64url");
   // Binds sessions to the current credential: a new password invalidates existing cookies.
-  const credentialVersion = sign("credential", owner + "\0" + (config.passwordHash || config.password)).slice(0, 22);
+  // Turning the second factor on, off or over does the same.
+  const factor = config.totpKey ? "\0" + config.totpKey.toString("hex") : "";
+  const credentialVersion = sign("credential", owner + "\0" + (config.passwordHash || config.password) + factor).slice(0, 22);
   const lifetime = config.maxHours * 60 * minute;
   const reserve = createRateLimiter(now, { global: 60, network: 8, owner: 20 });
   let storedHash = config.passwordHash ? Promise.resolve(config.passwordHash) : null;
   let working = 0;
+  let lastCodeStep = -1;
+  const signedOut = new Map(); // session nonce -> expiry
 
   // Without ADMIN_PASSWORD_HASH, the legacy ADMIN_PASSWORD is hashed once in memory with Argon2id.
   const passwordHash = () => {
@@ -114,7 +120,7 @@ function createAuthService(config, { now = Date.now, verify = verifyPassword, ha
     let claims;
     try { claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")); } catch { return null; }
     if (!claims || claims.sub !== owner || claims.v !== credentialVersion || !Number.isSafeInteger(claims.exp) ||
-        !Number.isSafeInteger(claims.iat) || claims.exp - claims.iat > lifetime || claims.exp <= now() || claims.iat > now() + minute) return null;
+        !Number.isSafeInteger(claims.iat) || claims.exp - claims.iat > lifetime || claims.exp <= now() || claims.iat > now() + minute || signedOut.has(claims.n)) return null;
     return { token, claims };
   }
 
@@ -149,7 +155,7 @@ function createAuthService(config, { now = Date.now, verify = verifyPassword, ha
   async function login(req, res) {
     origin(req);
     if (!req.is("application/json")) throw invalid("JSON credentials are required");
-    const { email, password } = req.body || {};
+    const { email, password, code } = req.body || {};
     if (typeof email !== "string" || email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email.trim()) || !validPassword(password)) throw invalid("Invalid email or password format");
     rateLimit(req, res);
     if (working >= 2) {
@@ -163,6 +169,16 @@ function createAuthService(config, { now = Date.now, verify = verifyPassword, ha
       event(req, "login_failed", "denied");
       throw new HttpError(401, "UNAUTHENTICATED", "Invalid email or password");
     }
+    if (config.totpKey) {
+      // Asked for only after the right password. Attempts share the login rate limit.
+      if (code === undefined || code === "") throw new HttpError(401, "CODE_REQUIRED", "Enter the code from your authenticator app");
+      const step = matchStep(config.totpKey, code, now());
+      if (step === null || step <= lastCodeStep) {
+        event(req, "login_code_failed", "denied");
+        throw new HttpError(401, "CODE_INVALID", "That code is wrong or already used. Wait for the next one.");
+      }
+      lastCodeStep = step;
+    }
     if (res.headersSent) return;
     const session = issue();
     event(req, "login_succeeded", "allowed");
@@ -173,12 +189,17 @@ function createAuthService(config, { now = Date.now, verify = verifyPassword, ha
   return {
     authenticate, trustedProxy, verifyMutation,
     authorizationDenied: async (req) => event(req, "authorization_denied", "denied"),
+    dataExported: (req) => event(req, "data_exported", "allowed"),
     login,
     me: (req) => publicSession(req.admin),
     async logout(req, res) {
       origin(req);
       const current = read(req);
-      if (current) verifyMutation(req, current);
+      if (current) {
+        verifyMutation(req, current);
+        for (const [nonce, expiry] of signedOut) if (expiry <= now()) signedOut.delete(nonce);
+        signedOut.set(current.claims.n, current.claims.exp);
+      }
       event(req, "logout", "allowed");
       if (!res.headersSent) res.clearCookie(cookieName, cookieOptions);
     },

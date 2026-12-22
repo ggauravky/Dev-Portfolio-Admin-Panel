@@ -4,6 +4,7 @@ import { Distribution, Timeline } from "../../components/data/Charts";
 import { latency, percent, displayDate, words } from "../../components/data/format";
 import { LoadState, Range } from "../../components/data/Controls";
 import { useResource } from "../../hooks/useResource";
+import { useAutoRefresh } from "../../hooks/useAutoRefresh";
 import { Badge, Table, linkClass, MetricSection, RecordLink, routes } from "../../components/data/Records";
 import { formatPaise } from "../../components/data/money";
 import { useState } from "react";
@@ -70,6 +71,12 @@ function BusinessSections({ report }) {
   </>;
 }
 
+const autoPreference = "portfolio-admin-dashboard-auto-refresh";
+function readAuto() {
+  try { return localStorage.getItem(autoPreference) !== "false"; } catch { return true; }
+}
+const clock = new Intl.DateTimeFormat("en-IN", { timeStyle: "medium", timeZone: "Asia/Kolkata" });
+
 export default function Dashboard() {
   const stats = useResource(getStats);
   const [range, setRange] = useState({ range: "7d" });
@@ -81,15 +88,24 @@ export default function Dashboard() {
   const finance = stats.data?.financialSummary;
   const payment = finance?.transactions.data;
   const availability = stats.data?.availability;
+  const [auto, setAuto] = useState(readAuto);
+  useAutoRefresh(() => { stats.refresh({ quiet: true }); if (!defaultRange && ready) business.refresh({ quiet: true }); }, { enabled: auto });
+  function changeAuto(event) {
+    setAuto(event.target.checked);
+    try { localStorage.setItem(autoPreference, String(event.target.checked)); } catch { /* Presentation preference only. */ }
+  }
+  const stale = stats.refreshError || business.refreshError;
   const total = payment ? formatPaise(payment.paid.totalPaise) : null;
   return <div className="workspace-page">
     <header className="overview-masthead">
       <div><p className="workspace-kicker">Portfolio workspace</p><h1 className="ui-page-title">Overview</h1>
         <p className="mt-2 text-small text-muted">Audience, activity, payments, and system readiness.</p>
-        {stats.data?.generatedAt && <p className="mt-2 font-mono text-xs text-muted">Generated {displayDate(stats.data.generatedAt)}</p>}</div>
+        {stats.updatedAt && stats.data && <p className="mt-2 font-mono text-xs text-muted">Last updated <time dateTime={new Date(stats.updatedAt).toISOString()}>{clock.format(stats.updatedAt)} IST</time>{auto ? " · refreshes every minute" : ""}</p>}
+        {stale && <p role="status" className="mt-1 text-small text-warning">The last refresh failed. Showing earlier data. {stale.message}</p>}</div>
       <div className="flex flex-wrap items-end gap-2">
         <Range value={range} change={(change) => setRange((old) => ({ ...old, ...change }))} />
         <button type="button" className={control} onClick={() => { stats.refresh(); business.refresh(); }}>Refresh dashboard</button>
+        <label className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" checked={auto} onChange={changeAuto} />Auto-refresh</label>
       </div>
     </header>
     <p className="text-small text-muted">Business reports use Asia/Kolkata. AI and payment metrics show the last seven days.</p>
@@ -110,8 +126,8 @@ export default function Dashboard() {
     </EditorialSection>}
     {stats.data && <EditorialSection title="Operations" action={<Link className={linkClass} to="/admin/system">System health</Link>}>
       <div className="overview-operations">
-        <div><h3 className="ui-heading">Availability</h3><ul>{[["Portfolio database", availability?.primary], ["Chat database", availability?.chat], ["Admin database", availability?.admin],
-          ["API readiness", availability?.primary === "available" && availability?.admin === "available" ? "ready" : "unavailable"]].map(([label, value]) =>
+        <div><h3 className="ui-heading">Availability</h3><ul>{[["Portfolio database", availability?.primary], ["Chat database", availability?.chat],
+          ["API readiness", availability?.primary === "available" ? "ready" : "unavailable"]].map(([label, value]) =>
           <li key={label}><span>{label}</span><Badge value={value} /></li>)}</ul></div>
         <div><h3 className="ui-heading">Payment diagnostics</h3><ul>{[["Failed customer emails", payment?.attempts.receiptFailures, "/admin/financial/receipts"],
           ["Failed webhooks", finance?.webhooks.data?.failed, "/admin/financial/webhook-events"], ["Pending attempts", payment?.attempts.pending, "/admin/financial/transactions"]].map(([label, value, to]) =>

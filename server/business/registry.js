@@ -131,7 +131,8 @@ function createRegistry(db, now) {
     if (!result) throw missing();
     return (await enrich(name, [result], true))[0];
   }
-  return { list, detail, optional, aggregate, access, find, lookup };
+  const query = (name, input) => queryFor(input, specs[name], {}, now());
+  return { list, detail, optional, aggregate, access, find, lookup, query, identifier: id };
 }
 
 module.exports = { createRegistry, specs, id, actionTypes, domains, portfolioRevision };

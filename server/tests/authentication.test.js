@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { createApp } = require("../app");
 const { readConfig } = require("../config/env");
+const { codeAt, decodeSecret, encodeSecret, stepMs } = require("../auth/totp");
 const { fixtureEnv, fixtureConfig, http, login, email, password, proxySecret } = require("./auth-fixture");
 
 const db = { status: () => ({ primary: "available", chat: "not_configured" }) };
@@ -99,6 +100,47 @@ test("logout requires origin and CSRF verification and clears the cookie", async
   assert.equal(done.status, 200);
   assert.match(done.headers.get("set-cookie"), /portfolio_admin=;.*Expires=Thu, 01 Jan 1970/i);
   assert.equal((await request("/logout", { method: "POST" })).status, 200);
+  // A copy of the signed-out cookie is refused; a session that wasn't signed out still works.
+  assert.equal((await request("/me", { cookie: session.cookie })).status, 401);
+  assert.equal((await request("/me", { cookie: (await login(request)).cookie })).status, 200);
+});
+
+test("one-time codes match RFC 6238 and secrets are checked at startup", async () => {
+  const key = Buffer.from("12345678901234567890");
+  for (const [seconds, code] of [[59, "287082"], [1111111109, "081804"], [2000000000, "279037"]]) {
+    assert.equal(codeAt(key, Math.floor(seconds / 30)), code);
+  }
+  assert.deepEqual(decodeSecret(encodeSecret(key)), key);
+  const env = await fixtureEnv();
+  assert.equal(readConfig(env).totpKey, null);
+  for (const bad of ["not base32!", "ABC"]) assert.throws(() => readConfig({ ...env, ADMIN_TOTP_SECRET: bad }), /ADMIN_TOTP_SECRET/);
+});
+
+test("with a second factor, the password alone is not enough and a code works once", async (t) => {
+  let clock = Date.now();
+  const key = Buffer.from("12345678901234567890");
+  const env = { ADMIN_TOTP_SECRET: encodeSecret(key) };
+  const request = await setup(t, { now: () => clock, env });
+  const attempt = (code, secret = password) => login(request, { json: { email, password: secret, code } });
+  const code = codeAt(key, Math.floor(clock / stepMs));
+
+  const first = await attempt(undefined);
+  assert.deepEqual([first.response.status, first.payload.error.code, first.setCookie], [401, "CODE_REQUIRED", null]);
+  // A wrong password never learns that a code exists.
+  assert.equal((await attempt(code, "wrong fixture password")).payload.error.code, "UNAUTHENTICATED");
+  for (const bad of ["000", "abcdef", 123456, [code], codeAt(key, Math.floor(clock / stepMs) - 5)]) {
+    const denied = await attempt(bad);
+    assert.deepEqual([denied.response.status, denied.setCookie], [401, null]);
+  }
+  clock += 5 * 60_000; // Past the login rate-limit window.
+  const fresh = codeAt(key, Math.floor(clock / stepMs));
+  const parallel = await Promise.all([attempt(fresh), attempt(fresh)]);
+  assert.deepEqual(parallel.map((r) => r.response.status).sort(), [200, 401]);
+  const session = parallel.find((r) => r.response.status === 200);
+  assert.equal((await request("/me", { cookie: session.cookie })).status, 200);
+  // Sessions from before the factor was turned on end with it.
+  const passwordOnly = await setup(t, { now: () => clock });
+  assert.equal((await request("/me", { cookie: (await login(passwordOnly)).cookie })).status, 401);
 });
 
 test("every retained private resource rejects anonymous and client-supplied roles", async (t) => {

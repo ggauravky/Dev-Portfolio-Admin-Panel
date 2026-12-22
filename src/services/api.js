@@ -39,13 +39,21 @@ async function request(path, { notify = true, csrfToken, ...options } = {}) {
 
 const list = (path) => (params, signal) => request(path + "?" + new URLSearchParams(params), { signal });
 
-export const login = (email, password) => request("/login", {
-  notify: false, method: "POST", body: JSON.stringify({ email, password }),
+export const login = (email, password, code) => request("/login", {
+  notify: false, method: "POST", body: JSON.stringify({ email, password, ...(code ? { code } : {}) }),
 });
 export const getSession = (signal) => request("/me", { signal, notify: false });
 export const logout = (csrfToken) => request("/logout", { method: "POST", csrfToken, notify: false });
 export const getStats = (query, signal) => request("/stats", { signal }).then((data) => ({ data }));
 export const getBusinessAnalytics = list("/business-analytics");
+export const searchRecords = list("/search");
+export const getCustomer = (reference, signal) => request("/customers/" + encodeURIComponent(reference), { signal });
+export const getNewCounts = list("/new-counts");
+export function exportRecords(kind, query, signal) {
+  const params = new URLSearchParams(query);
+  for (const key of ["endpoint", "page", "pageSize"]) params.delete(key);
+  return list("/export/" + kind)(params, signal);
+}
 export const getSystemStatus = (query, signal) => request("/system", { signal });
 const businessEndpoints = new Set(["users", "contacts", "newsletters", "activity", "blog-posts", "blog-supports"]);
 export async function getBusinessRecords(query, signal) {

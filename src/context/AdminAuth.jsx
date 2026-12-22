@@ -64,13 +64,13 @@ export function AdminAuthProvider({ children }) {
     return () => clearTimeout(timeout);
   }, [state, restore]);
 
-  async function signIn(email, password) {
+  async function signIn(email, password, code) {
     if (changing.current) return;
     changing.current = true;
     pending.current?.abort();
     api.markSessionChanged();
     try {
-      const { data } = await api.login(email, password);
+      const { data } = await api.login(email, password, code);
       setState(verified(data));
       channel.current?.postMessage("session-changed");
     } finally { changing.current = false; }
