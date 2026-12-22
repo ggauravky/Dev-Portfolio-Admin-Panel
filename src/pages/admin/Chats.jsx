@@ -11,11 +11,12 @@ export default function Chats() {
   const { search } = useLocation();
   const tab = aiView(search);
   const View = views[tab];
+  const linked = new URLSearchParams(search).get("conversation") || "";
   return <div className="workspace-page">
       <PageHeader title="AI Intelligence" description="Assistant conversations, retrieval, and operating signals." />
       <nav aria-label="AI Intelligence views" className="workspace-tabs">
         {Object.entries(aiViews).map(([key, label]) => <Link key={key} to={`?view=${key}`} aria-current={tab === key ? "page" : undefined}>{label}</Link>)}
       </nav>
-      <section aria-label={aiViews[tab]}><View /></section>
+      <section aria-label={aiViews[tab]}><View key={linked} /></section>
     </div>;
 }

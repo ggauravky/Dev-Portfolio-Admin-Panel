@@ -7,6 +7,7 @@ const paths = {
   support: "M12 20 4.6 12.6A4.6 4.6 0 0 1 11 6l1 1 1-1a4.6 4.6 0 0 1 6.4 6.6Z", article: "M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5",
   activity: "M2 12h5l3-7 4 14 3-7h5",
   system: "M4 4h16v6H4zm0 10h16v6H4zm3-7h.01m0 10h.01m4-10h6m-6 10h6", settings: "M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4",
+  customer: "M4 4h16v16H4zM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 20a5 5 0 0 1 10 0", search: "M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-2 4 5 5",
   menu: "M3 6h18M3 12h18M3 18h18", panel: "M3 4h18v16H3zm6 0v16m6-12-3 4 3 4", logout: "M10 5H4v14h6m4-12 5 5-5 5m-6-5h11",
 };
 

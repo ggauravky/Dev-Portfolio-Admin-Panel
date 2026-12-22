@@ -11,6 +11,10 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { getBusinessAnalytics, getBusinessRecords } from "../../../services/api";
 import { EditorialSection, MetricStrip } from "../../../components/data/Editorial";
 import { CopyAction } from "../../../components/ui/CopyAction";
+import { ExportButton } from "../../../components/data/ExportButton";
+import { customerPath } from "../../../components/search/links";
+import { newestSeen } from "../../../hooks/newRecords";
+import { useMarkSeen } from "../../../hooks/useNewRecords";
 
 const specifications = {
   users: { title: "Registered users", search: "Name or email", sorts: [["createdAt", "Registration"], ["lastLoginAt", "Last recorded login"]],
@@ -108,6 +112,7 @@ export function Registry({ kind, owner, article, user }) {
   const params = queryString({ ...query, ...(useDates ? dateParams(filters) : {}), endpoint: kind, owner, blogPostId: article, userId: user });
   const resource = useResource(getBusinessRecords, params, { enabled, delay: query.search ? 250 : 0 });
   const data = resource.data;
+  useMarkSeen(kind === "contacts" ? kind : null, newestSeen(data?.items, query, Boolean(query.search || query.status || useDates)));
   return <div className="space-y-4">
     <section className={panel} aria-label={spec.title + " filters"}>
       <FilterBar refresh={resource.refresh} reset={() => setFilters(defaults)}>
@@ -117,6 +122,7 @@ export function Registry({ kind, owner, article, user }) {
         <Select name="Sort by" value={query.sortBy || "createdAt"} change={(sortBy) => change({ sortBy })} options={spec.sorts || [["createdAt", "Recorded date"]]} />
         <Select name="Direction" value={query.order || "desc"} change={(order) => change({ order })} options={[["desc", "Newest first"], ["asc", "Oldest first"]]} />
         <Select name="Page size" value={query.pageSize} change={(pageSize) => change({ pageSize })} options={[5, 10, 25, 50]} />
+        {["contacts", "newsletters"].includes(kind) && <ExportButton kind={kind} params={params} disabled={!enabled} />}
       </FilterBar>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="flex items-center gap-2 self-center text-sm"><input type="checkbox" checked={useDates}
@@ -160,7 +166,8 @@ export function Inspector({ kind, id }) {
   const r = resource.data;
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-3"><Link to={routes[kind]} className={linkClass}>Back to {specifications[kind].title.toLowerCase()}</Link>
-      <button type="button" className={control} onClick={resource.refresh}>Refresh record</button></div>
+      <button type="button" className={control} onClick={resource.refresh}>Refresh record</button>
+      {["users", "contacts", "newsletters"].includes(kind) && <Link className={linkClass} to={customerPath(kind + "-" + id)}>View customer history</Link>}</div>
     <LoadState resource={resource} />
     {r && <RecordDetails kind={kind} record={r} />}
   </div>;

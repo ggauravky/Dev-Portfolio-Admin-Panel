@@ -10,6 +10,7 @@ import { EditorialSection } from "../../../components/data/Editorial";
 import { CopyAction } from "../../../components/ui/CopyAction";
 import { Link } from "react-router-dom";
 import { getFinancialDetail } from "../../../services/api";
+import { customerPath } from "../../../components/search/links";
 
 const date = (value) => value ? <time dateTime={value}>{dateTime(value)}</time> : null;
 const preferredDate = (value) => value ? new Intl.DateTimeFormat("en-IN", { dateStyle:"medium", timeZone:"Asia/Kolkata" }).format(new Date(value)) : null;
@@ -131,7 +132,9 @@ export default function Inspector({ view, id }) {
   const resource = useResource(getFinancialDetail, queryString({ endpoint:view, id }));
   const data = resource.data;
   return <div className="space-y-4">
-    <div className="flex gap-2 items-center flex-wrap">{back(view)}<button type="button" className={control} onClick={resource.refresh}>Refresh record</button></div>
+    <div className="flex gap-2 items-center flex-wrap">{back(view)}<button type="button" className={control} onClick={resource.refresh}>Refresh record</button>
+      {["transactions", "support-payments", "bookings", "legacy-payments"].includes(view) &&
+        <Link className="ui-text-link" to={customerPath((view === "support-payments" ? "transactions" : view) + "-" + id)}>View customer history</Link>}</div>
     <LoadState resource={resource} />
     {data && (view === "bookings" ? <Booking data={data} /> : view === "webhook-events" ? <Webhook data={data} /> :
       view === "receipts" ? <>

@@ -4,6 +4,7 @@ import { dateParams, queryString } from "../../../components/data/query";
 import { RangeControls, LoadState, Pager } from "../../../components/data/Controls";
 import { dateTime, yesNo, number } from "../../../components/data/format";
 import { useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { getChatConversation, getChatConversations, getChats } from "../../../services/api";
 import taxonomy from "../../../../server/contracts/chat-values.json";
 import { Source } from "./Overview";
@@ -64,10 +65,15 @@ const filters = [
   ["aborted", "Aborted", ["true", "false"]],
 ];
 
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 export default function Conversations() {
+  const [linked] = useSearchParams();
+  const conversation = linked.get("conversation");
+  const on = /^\d{4}-\d{2}-\d{2}$/.test(linked.get("on")) ? linked.get("on") : null;
   const [mode, setMode] = useState("conversations");
-  const [query, setQuery] = useState({ range: "30d", page: 1 });
-  const [reference, setReference] = useState(null);
+  const [query, setQuery] = useState(on ? { range: "custom", from: on, to: on, page: 1 } : { range: "30d", page: 1 });
+  const [reference, setReference] = useState(uuid.test(conversation) ? conversation : null);
   const returnFocus = useRef(null);
   const enabled = query.range !== "custom" || !!(query.from && query.to);
   const request = { ...query, ...dateParams(query) };

@@ -4,12 +4,13 @@ const { createBusinessAnalytics } = require("./analytics");
 const { HttpError, asyncRoute, send } = require("../utils/http");
 const { only } = require("../chat/query");
 const { chatRetention } = require("../chat/operations");
+const { insights, insightPaths } = require("./insights");
 
 function business(router, { db, auth, security, now }) {
   const registry = createRegistry(db, now);
   const analytics = createBusinessAnalytics(registry, now);
   const resources = Object.entries(specs).filter(([, spec]) => spec.alias);
-  const paths = [...resources.map(([path]) => path), "business-analytics"];
+  const paths = [...resources.map(([path]) => path), "business-analytics", ...insightPaths];
   for (const path of paths) {
     router.use("/" + path, (req, res, next) => {
       if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
@@ -37,6 +38,7 @@ function business(router, { db, auth, security, now }) {
     }));
   }
   router.get("/business-analytics", auth, asyncRoute(async (req, res) => send(res, await analytics(req.query))));
+  insights(router, { registry, db, auth, security, now });
   return { analytics, capabilities: Object.fromEntries(paths.map((path) => [path, { read: true, write: false }])) };
 }
 

@@ -23,9 +23,15 @@ user may have broader database rights, so MongoDB itself does not enforce read-o
   (hashed in memory with Argon2id at first sign-in).
 - Session: HMAC-SHA256 signed cookie `__Secure-portfolio_admin` (HttpOnly, Secure, SameSite=Strict,
   Path=/api/admin), fixed lifetime `ADMIN_SESSION_MAX_HOURS` (default 8). Nothing is stored in MongoDB.
-- Logout requires the CSRF token and clears the cookie in this browser. A copied cookie stays valid until
-  it expires. To end every session immediately, change `JWT_SECRET` (or `ADMIN_SESSION_SECRET`) or the password on Render.
+- Optional second factor: `ADMIN_TOTP_SECRET` on Render. Create it with `npm run auth:credential -- --totp` in `server/`,
+  add it to an authenticator app first, then set it and redeploy. Sign-in then asks for a 6-digit code. Setting,
+  changing or removing it ends every session. If the phone is lost, remove the variable on Render to sign in again.
+- Logout requires the CSRF token and clears the cookie in this browser. The server also refuses a copy of that
+  cookie until it restarts; after a restart the copy works until it expires. To end every session immediately, change `JWT_SECRET` (or `ADMIN_SESSION_SECRET`) or the password on Render.
 - Login rate limit is held in process memory: it resets when Render restarts the service.
+- Search, customer history, new-record counts and CSV export are read-only. Each export logs a `data_exported` security event
+  without its contents, and is limited to 5,000 rows or about 3.5 MB. "New" badges are remembered per browser, never in MongoDB.
+- AI chats hold no name, email or account, so customer history cannot include them.
 - Security events go to Render logs only. There is no persistent audit history.
 
 ## Environment

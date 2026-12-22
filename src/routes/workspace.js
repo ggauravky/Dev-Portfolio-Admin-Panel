@@ -23,6 +23,7 @@ const route = (name, label, path, group, icon, page, props = {}, parent) => ({ n
 const record = (path) => `${path}/:id?`;
 export const workspaceRoutes = [
   route("overview", "Overview", "/admin", "Workspace", "overview", "dashboard"),
+  route("customers", "Customers", record("/admin/customers"), "Workspace", "customer", "customer"),
   route("contacts", "Contacts", record("/admin/contacts"), "Workspace", "mail", "business", { kind: "contacts" }),
   route("newsletter", "Newsletter", record("/admin/newsletter"), "Workspace", "newsletter", "business", { kind: "newsletters" }),
   route("users", "Registered users", record("/admin/users"), "Workspace", "users", "business", { kind: "users" }),
@@ -45,7 +46,7 @@ export const workspaceRoutes = [
 export const navigation = workspaceRoutes.filter((entry) => entry.group);
 const links = new Map(workspaceRoutes.slice().reverse().map((entry) => [entry.name, entry]));
 export const linkFor = (entry) => entry.path.replace(/\/:id\?$/, "");
-const recordKinds = { users: "users", contacts: "contacts", newsletters: "newsletter", activity: "activity", "blog-posts": "blog",
+const recordKinds = { customers: "customers", users: "users", contacts: "contacts", newsletters: "newsletter", activity: "activity", "blog-posts": "blog",
   "blog-supports": "blog-supports", bookings: "bookings", transactions: "transactions" };
 export const recordPaths = Object.fromEntries(Object.entries(recordKinds).map(([kind, name]) => [kind, linkFor(links.get(name))]));
 

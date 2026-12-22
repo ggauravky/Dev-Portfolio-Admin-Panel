@@ -8,10 +8,11 @@ import { PageHeader, TextLink } from './components/ui/Primitives';
 
 const Dashboard = lazy(() => import('./pages/admin/Dashboard'));
 const BusinessPage = lazy(() => import('./pages/admin/business/Registry'));
+const Customer = lazy(() => import('./pages/admin/business/Customer'));
 const System = lazy(() => import('./pages/admin/business/System'));
 const Chats = lazy(() => import('./pages/admin/Chats'));
 const Finance = lazy(() => import('./pages/admin/Finance'));
-const pages = { dashboard: Dashboard, business: BusinessPage, system: System, chats: Chats, finance: Finance };
+const pages = { dashboard: Dashboard, business: BusinessPage, customer: Customer, system: System, chats: Chats, finance: Finance };
 
 function NotFound() {
   return <div className="space-y-5">
